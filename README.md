@@ -2,9 +2,9 @@
 
 Filler is a TypeScript-first Turborepo for coordinating concurrent voice inference requests. It accepts jobs, orders them by priority, assigns work to healthy workers, tracks each request through completion, and returns results to the client that submitted it. The simulator models bursts such as 100 users submitting audio at once, so queueing and scaling behavior can be measured without a GPU.
 
-The project includes an HTTP API, an in-memory scheduler for local use, a Redis-backed BullMQ queue for durable jobs, optional Kafka lifecycle events, worker retry and circuit-breaker controls, per-client rate limiting, and load shedding when the queue is full. A workload simulator can add or remove CPU workers based on backlog and reports measured throughput, retries, and request latency.
+The project includes an Express API, an in-memory scheduler, a Redis-backed BullMQ queue, optional Kafka lifecycle events, retry and circuit-breaker controls, per-client rate limiting, and load shedding. The default API worker runs real local speech recognition with faster-whisper on CPU. The separate workload simulator still uses fake CPU workers so queue throughput experiments do not require repeated model inference.
 
-**Current inference boundary:** the CPU worker simulates service time and failures and returns a placeholder transcript. It does not perform speech recognition. Measurements describe scheduler behavior only; connect a real ASR model before making claims about transcription quality or inference performance.
+**Inference model:** faster-whisper `base` runs locally with CTranslate2 INT8 on CPU by default. It auto-detects speech language. The first startup downloads the model from Hugging Face. Set `ASR_MODEL=tiny.en` for a quicker English-only smoke run or `ASR_MODEL=small` for a larger multilingual model. The endpoint accepts audio uploads up to 25 MB and returns transcript text, detected language, timestamped segments, audio duration, and measured real-time factor.
 
 ## Monorepo
 
@@ -16,40 +16,41 @@ The project includes an HTTP API, an in-memory scheduler for local use, a Redis-
 
 ## Run
 
-Requirements: Node.js 22+ and pnpm 10+.
+Requirements: Node.js 22+, pnpm 10+, and Python 3.10+ for real transcription.
 
 ```bash
 pnpm install
+python3 -m venv .venv
+.venv/bin/python -m pip install -r packages/worker/requirements-asr.txt
+FILLER_PYTHON=.venv/bin/python pnpm backend:dev # loads base once; first run downloads it
+pnpm web:dev                                      # http://localhost:3000
 pnpm simulate                         # 100 requests, one worker
 pnpm simulate -- --workers 4 --requests 100 --fail-rate 0.03
-pnpm backend:dev                     # http://localhost:3001
-pnpm web:dev                    # http://localhost:3000
 ```
 
-Submit a request (audio duration metadata only in this milestone):
+Open the frontend and use **Choose an audio file** to submit a clip. You can also use curl (audio duration is in milliseconds):
 
 ```bash
 curl -X POST http://localhost:3001/v1/voice-requests \
-  -H 'content-type: application/json' \
-  -d '{"clientId":"client-1","audioMs":2500,"priority":"urgent"}'
+  -F 'clientId=client-1' -F 'audioMs=11000' -F 'priority=urgent' \
+  -F 'audio=@speech.wav'
 ```
 
 Use returned `requestId` with `GET /v1/voice-requests/:id`; cancel with `DELETE /v1/voice-requests/:id`. `GET /health` reports workers and queue depth. Priorities are `urgent`, `normal`, and `low`; ordering applies to queued jobs, while running work is not preempted.
 
 ## What the simulator measures
 
-Each run reports elapsed wall time, completed/failed jobs, total attempts, jobs retried, throughput, and p50/p95/max submit-to-completion latency. Service time is derived from simulated audio duration, plus small random jitter. Failures and retries are simulated. Results vary by run and machine; preserve the emitted JSON when comparing configurations.
+Each simulator run reports elapsed wall time, completed/failed jobs, total attempts, jobs retried, throughput, and p50/p95/max submit-to-completion latency. Its worker time and failures are simulated. For actual inference, the upload endpoint reports model output and real-time factor measured on your CPU. Results vary by machine and model; preserve emitted JSON or API responses when comparing configurations.
 
 ## Roadmap
 
-1. **Current:** in-memory priority queues, one CPU simulation worker, API, retries, cancellation, worker health, and workload simulation.
+1. **Current:** local faster-whisper CPU transcription, in-memory priority scheduling, one inference worker, retries, cancellation, worker health, and a workload simulator.
 2. **Available in optional mode:** Redis-backed BullMQ queue, Kafka lifecycle events, worker concurrency controls, per-client rate limiting, circuit breakers, and load shedding.
-3. **Available locally:** simulated worker autoscaling and multiple-worker workload experiments.
-4. **Next:** connect a real speech model and measure real audio quality, real-time factor, queue delay, and resource use separately from scheduler simulation.
+3. **Available locally:** simulated worker autoscaling and multiple-worker scheduler experiments. They do not provision actual inference workers.
 
 ## Limitations
 
-The first version is a single-process in-memory scheduler. A process restart loses jobs, multiple API processes do not share state, and an active worker cannot be force-stopped by cancellation. The CPU worker is a simulation, not a transcription engine. Redis mode requires an external Redis service; Kafka is optional and requires an external broker. Autoscaling is only simulated: production orchestration, worker lease tuning, and high-availability guarantees are not provided.
+The in-memory scheduler loses jobs on process restart. Redis mode stores uploaded audio in the local temporary directory, so its worker must run on the same host and filesystem; this is not a distributed audio-storage design. Cancelling an active transcription marks it cancelled but cannot interrupt a model call already running. Kafka requires an external broker. Autoscaling experiments are simulated and do not provision inference workers.
 
 ## Optional distributed mode
 

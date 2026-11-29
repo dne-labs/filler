@@ -1,6 +1,7 @@
 import type { Job, WorkerAdapter } from '@filler/scheduler';
+export { WhisperVoiceWorker, type WhisperVoiceWorkerOptions } from './whisper.js';
 export interface CpuWorkerOptions { id: string; speedMsPerAudioSecond?: number; failRate?: number; jitterMs?: number; }
-/** Deterministic CPU simulation worker. It models a transcription workload; it does not call a real ASR model. */
+/** Deterministic fake worker for scheduler load simulations only. */
 export class CpuVoiceWorker implements WorkerAdapter {
   healthy=true;
   constructor(readonly options: CpuWorkerOptions) {}

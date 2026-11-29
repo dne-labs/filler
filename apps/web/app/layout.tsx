@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Filler — Voice inference, in flow',
-  description: 'A scheduler for voice inference requests. Prioritize work, keep workers healthy, and make every queue visible.',
+  description: 'Upload audio for local CPU speech transcription with priority scheduling, worker health, retries, and measured inference latency.',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

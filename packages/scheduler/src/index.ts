@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 export type Priority = 'urgent' | 'normal' | 'low';
 export type JobStatus = 'queued' | 'running' | 'retrying' | 'completed' | 'failed' | 'cancelled';
-export interface VoiceRequest { clientId: string; audioMs: number; priority?: Priority; maxAttempts?: number; }
-export interface Job { id: string; clientId: string; audioMs: number; priority: Priority; status: JobStatus; attempts: number; maxAttempts: number; createdAt: number; startedAt?: number; finishedAt?: number; workerId?: string; result?: { transcript: string; audioMs: number; workerId: string }; error?: string; }
-export interface WorkerAdapter { id: string; healthy: boolean; process(job: Job): Promise<{ transcript: string; audioMs: number; workerId: string }>; }
+export interface VoiceRequest { clientId: string; audioMs: number; audioPath?: string; priority?: Priority; maxAttempts?: number; }
+export interface TranscriptSegment { start: number; end: number; text: string; }
+export interface VoiceResult { transcript: string; audioMs: number; workerId: string; language?: string; durationSeconds?: number; realTimeFactor?: number; segments?: TranscriptSegment[]; }
+export interface Job { id: string; clientId: string; audioMs: number; audioPath?: string; priority: Priority; status: JobStatus; attempts: number; maxAttempts: number; createdAt: number; startedAt?: number; finishedAt?: number; workerId?: string; result?: VoiceResult; error?: string; }
+export interface WorkerAdapter { id: string; healthy: boolean; process(job: Job): Promise<VoiceResult>; }
 export type LifecycleEvent = { type: 'queued'|'started'|'retrying'|'completed'|'failed'|'cancelled'; at: number; job: Job };
 const rank: Record<Priority, number> = { urgent: 0, normal: 1, low: 2 };
 
@@ -46,7 +48,7 @@ export class VoiceScheduler {
   submit(input: VoiceRequest): Job {
     if (!input.clientId || !Number.isFinite(input.audioMs) || input.audioMs <= 0) throw new Error('clientId and positive audioMs are required');
     if (this.queue.length >= (this.options.maxQueue ?? 1000)) throw new Error('queue is full (load shedding)');
-    const job: Job = { id: randomUUID(), clientId: input.clientId, audioMs: input.audioMs, priority: input.priority ?? 'normal', status: 'queued', attempts: 0, maxAttempts: input.maxAttempts ?? this.options.maxRetries ?? 2, createdAt: Date.now() };
+    const job: Job = { id: randomUUID(), clientId: input.clientId, audioMs: input.audioMs, audioPath: input.audioPath, priority: input.priority ?? 'normal', status: 'queued', attempts: 0, maxAttempts: input.maxAttempts ?? this.options.maxRetries ?? 2, createdAt: Date.now() };
     this.jobs.set(job.id, job); this.queue.push(job); this.sortQueue(); this.emit(job,'queued'); this.dispatch(); return job;
   }
   get(id: string) { return this.jobs.get(id); }
@@ -67,7 +69,7 @@ export class VoiceScheduler {
         if(j.status==='cancelled') return; this.breaker.failure(); j.error=e instanceof Error?e.message:String(e);
         if(j.attempts<=j.maxAttempts) { j.status='retrying'; this.emit(j,'retrying'); j.status='queued'; this.queue.push(j); this.sortQueue(); }
         else { j.status='failed'; j.finishedAt=Date.now(); this.emit(j,'failed'); }
-      }).finally(()=>{this.busy.delete(w.id); if(this.breaker.state==='open') setTimeout(()=>this.dispatch(),this.options.breakerCooldownMs??5000); else this.dispatch();});
+      }).finally(()=>{this.busy.delete(w.id);if(j.status==='cancelled'){j.finishedAt=Date.now();this.emit(j,'cancelled');} if(this.breaker.state==='open') setTimeout(()=>this.dispatch(),this.options.breakerCooldownMs??5000); else this.dispatch();});
     }
   }
 }
