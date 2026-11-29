@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Job, VoiceResult, WorkerAdapter } from '@filler/scheduler';
 
@@ -46,8 +47,14 @@ export class WhisperVoiceWorker implements WorkerAdapter {
       this.readyReject = reject;
     });
     const script = fileURLToPath(new URL('../python/asr_worker.py', import.meta.url));
-    const localVenvPython = fileURLToPath(new URL('../../../.venv/bin/python', import.meta.url));
-    const pythonPath = options.pythonPath ?? process.env.FILLER_PYTHON ?? (existsSync(localVenvPython) ? localVenvPython : 'python3');
+    const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+    const localVenvPython = resolve(repoRoot, '.venv/bin/python');
+    const configuredPython = options.pythonPath ?? process.env.FILLER_PYTHON;
+    // pnpm runs package scripts from the package directory, so a relative
+    // FILLER_PYTHON such as `.venv/bin/python` must be rooted at the monorepo.
+    const pythonPath = configuredPython
+      ? (isAbsolute(configuredPython) ? configuredPython : resolve(repoRoot, configuredPython))
+      : (existsSync(localVenvPython) ? localVenvPython : 'python3');
     this.child = spawn(pythonPath, ['-u', script], {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: {
