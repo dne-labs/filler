@@ -46,6 +46,8 @@ const redisQueue = redisUrl
   ? new RedisVoiceQueue(redisUrl, voiceWorker, (process.env.KAFKA_BROKERS ?? '').split(',').map(value => value.trim()).filter(Boolean))
   : undefined;
 if (!redisQueue && simulatedMode) scheduler.registerWorker(voiceWorker);
+let redisReady = false;
+let startupError: string | undefined;
 
 const localRate = new Map<string, { start: number; count: number }>();
 async function allowed(clientId: string) {
@@ -67,6 +69,8 @@ async function removeAudioDirectory(path?: string) {
 }
 
 app.get('/health', async (_req, res) => {
+  if (startupError) return res.status(503).json({ status: 'unhealthy', backend: redisQueue ? 'redis' : 'memory', inference: simulatedMode ? 'simulated' : 'faster-whisper', error: startupError });
+  if (!voiceWorker.healthy || (redisQueue && !redisReady)) return res.status(503).json({ status: 'starting', backend: redisQueue ? 'redis' : 'memory', inference: simulatedMode ? 'simulated' : 'faster-whisper', model: process.env.ASR_MODEL ?? 'base' });
   if (redisQueue) {
     try { res.json(await redisQueue.health()); }
     catch { res.status(503).json({ status: 'unhealthy', backend: 'redis' }); }
@@ -79,6 +83,8 @@ app.post('/v1/voice-requests', uploadAudio, async (req, res) => {
   let audioPath: string | undefined = req.file?.path;
   let submitted = false;
   try {
+    if (startupError) return res.status(503).json({ error: `inference worker failed to start: ${startupError}` });
+    if (redisQueue && !redisReady) return res.status(503).json({ error: 'inference worker is still starting; retry shortly' });
     const clientId = String(req.body.clientId ?? '').trim();
     const audioMs = Number(req.body.audioMs);
     const priority = (req.body.priority ?? 'normal') as Priority;
@@ -136,10 +142,18 @@ app.delete('/v1/voice-requests/:id', async (req, res) => {
 
 const port = Number(process.env.PORT ?? 3001);
 async function main() {
-  if (voiceWorker.ready) await voiceWorker.ready;
-  if (redisQueue) await redisQueue.start();
-  else if (!simulatedMode) scheduler.registerWorker(voiceWorker);
   const server = app.listen(port, () => console.log(`voice scheduler API listening on :${port} (${redisQueue ? 'redis' : 'memory'}; ${simulatedMode ? 'simulation' : process.env.ASR_MODEL ?? 'base'})`));
+  void (async () => {
+    try {
+      if (voiceWorker.ready) await voiceWorker.ready;
+      if (redisQueue) { await redisQueue.start(); redisReady = true; }
+      else if (!simulatedMode) scheduler.registerWorker(voiceWorker);
+      console.log(`inference worker ready (${simulatedMode ? 'simulation' : process.env.ASR_MODEL ?? 'base'})`);
+    } catch (error) {
+      startupError = error instanceof Error ? error.message : String(error);
+      console.error('inference worker startup failed', error);
+    }
+  })();
   const shutdown = async () => {
     server.close();
     if (redisQueue) await redisQueue.close();
