@@ -35,7 +35,10 @@ export class WhisperVoiceWorker implements WorkerAdapter {
   healthy = false;
   readonly ready: Promise<void>;
   private child: ChildProcessWithoutNullStreams;
-  private pending = new Map<string, { resolve: (result: VoiceResult) => void; reject: (error: Error) => void }>();
+  private pending = new Map<
+    string,
+    { resolve: (result: VoiceResult) => void; reject: (error: Error) => void }
+  >();
   private readyResolve!: () => void;
   private readyReject!: (error: Error) => void;
   private initialized = false;
@@ -53,8 +56,12 @@ export class WhisperVoiceWorker implements WorkerAdapter {
     // pnpm runs package scripts from the package directory, so a relative
     // FILLER_PYTHON such as `.venv/bin/python` must be rooted at the monorepo.
     const pythonPath = configuredPython
-      ? (isAbsolute(configuredPython) ? configuredPython : resolve(repoRoot, configuredPython))
-      : (existsSync(localVenvPython) ? localVenvPython : 'python3');
+      ? isAbsolute(configuredPython)
+        ? configuredPython
+        : resolve(repoRoot, configuredPython)
+      : existsSync(localVenvPython)
+        ? localVenvPython
+        : 'python3';
     this.child = spawn(pythonPath, ['-u', script], {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: {
@@ -69,14 +76,16 @@ export class WhisperVoiceWorker implements WorkerAdapter {
       },
     });
     const lines = createInterface({ input: this.child.stdout });
-    lines.on('line', line => this.onMessage(line));
-    this.child.stderr.on('data', data => {
+    lines.on('line', (line) => this.onMessage(line));
+    this.child.stderr.on('data', (data) => {
       this.stderr = (this.stderr + String(data)).slice(-8000);
     });
-    this.child.on('error', error => this.failWorker(error));
-    this.child.on('close', code => {
+    this.child.on('error', (error) => this.failWorker(error));
+    this.child.on('close', (code) => {
       const detail = this.stderr.trim();
-      this.failWorker(new Error(`ASR worker exited (${code ?? 'signal'})${detail ? `: ${detail}` : ''}`));
+      this.failWorker(
+        new Error(`ASR worker exited (${code ?? 'signal'})${detail ? `: ${detail}` : ''}`),
+      );
     });
   }
 
@@ -85,15 +94,18 @@ export class WhisperVoiceWorker implements WorkerAdapter {
     if (!this.healthy || !this.child.stdin.writable) throw new Error('ASR worker is not healthy');
     return new Promise<VoiceResult>((resolve, reject) => {
       this.pending.set(job.id, { resolve, reject });
-      this.child.stdin.write(JSON.stringify({
-        id: job.id,
-        audioPath: job.audioPath,
-        language: process.env.ASR_LANGUAGE ?? '',
-      }) + '\n', error => {
-        if (!error) return;
-        this.pending.delete(job.id);
-        reject(error);
-      });
+      this.child.stdin.write(
+        JSON.stringify({
+          id: job.id,
+          audioPath: job.audioPath,
+          language: process.env.ASR_LANGUAGE ?? '',
+        }) + '\n',
+        (error) => {
+          if (!error) return;
+          this.pending.delete(job.id);
+          reject(error);
+        },
+      );
     });
   }
 
@@ -115,7 +127,9 @@ export class WhisperVoiceWorker implements WorkerAdapter {
     if (message.type === 'ready') {
       this.initialized = true;
       this.healthy = true;
-      console.log(`ASR worker ${this.id} ready: ${message.model} (${message.device}, ${message.computeType})`);
+      console.log(
+        `ASR worker ${this.id} ready: ${message.model} (${message.device}, ${message.computeType})`,
+      );
       this.readyResolve();
       return;
     }
@@ -149,5 +163,7 @@ export class WhisperVoiceWorker implements WorkerAdapter {
     this.pending.clear();
   }
 
-  get id() { return this.options.id; }
+  get id() {
+    return this.options.id;
+  }
 }
