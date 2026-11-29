@@ -16,16 +16,19 @@
     "simulate:autoscale": "pnpm --filter @filler/simulator build && node apps/simulator/dist/index.js --requests 100 --workers 1 --autoscale --max-workers 6",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,css,md,yml,yaml}\"",
     "web:dev": "pnpm --filter @filler/web dev",
     "web:build": "pnpm --filter @filler/web build",
     "web:check": "pnpm --filter @filler/web check",
     "backend:dev": "pnpm --filter @filler/backend dev"
   },
   "devDependencies": {
-    "turbo": "^2.5.0",
-    "typescript": "^5.9.3",
+    "@types/node": "^22.19.1",
+    "prettier": "^3.10.1",
     "tsx": "^4.20.6",
-    "@types/node": "^22.19.1"
+    "turbo": "^2.5.0",
+    "typescript": "^5.9.3"
   },
   "description": "A Turborepo voice inference scheduler with priority queues, worker coordination, retries, request controls, and workload simulations."
 }
