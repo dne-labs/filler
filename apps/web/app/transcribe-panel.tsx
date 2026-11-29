@@ -18,6 +18,9 @@ type ApiJob = {
 };
 
 const terminal = new Set<ApiJob['status']>(['completed', 'failed', 'cancelled']);
+const connectionError = (cause: unknown, apiUrl: string) => cause instanceof TypeError
+  ? `Can't connect to the backend at ${apiUrl}. Start it with “pnpm backend:dev” and wait for the model to load.`
+  : cause instanceof Error ? cause.message : 'Could not connect to the backend';
 
 export function TranscribePanel() {
   const [file, setFile] = useState<File | null>(null);
@@ -43,7 +46,7 @@ export function TranscribePanel() {
           if (!terminal.has(data.status)) timer = setTimeout(poll, 800);
         }
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : 'Could not read request status');
+        if (active) setError(connectionError(cause, apiUrl));
       }
     };
     timer = setTimeout(poll, 500);
@@ -84,7 +87,7 @@ export function TranscribePanel() {
       if (!response.ok || !data.requestId) throw new Error(data.error ?? 'Could not submit this audio');
       setJob({ id: data.requestId, status: data.status ?? 'queued' });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not connect to the backend');
+      setError(connectionError(cause, apiUrl));
     } finally {
       setSubmitting(false);
     }
@@ -99,7 +102,7 @@ export function TranscribePanel() {
       if (data.cancelled) setJob(current => current ? { ...current, status: 'cancelled' } : current);
       else setError('This request has already started or finished and cannot be cancelled.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not cancel the request');
+      setError(connectionError(cause, apiUrl));
     } finally {
       setCancelBusy(false);
     }
