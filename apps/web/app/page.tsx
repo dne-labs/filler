@@ -794,6 +794,8 @@ type BurstRun = {
   latencyMs?: { p50: number; p95: number; max: number };
 };
 
+const PLAYGROUND_REQUESTS = 1000;
+
 function Simulator() {
   const apiUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
   const [workerCount, setWorkerCount] = useState(1);
@@ -826,7 +828,7 @@ function Simulator() {
   const run = async () => {
     if (running) return;
     setRunning(true);
-    setQueued(100);
+    setQueued(PLAYGROUND_REQUESTS);
     setCompleted(0);
     setFailed(0);
     setLoad(0);
@@ -916,7 +918,7 @@ function Simulator() {
             <span>05</span> / TRY A BURST
           </p>
           <h2>
-            One hundred requests.
+            One thousand requests.
             <br />
             <em>Watch the queue respond.</em>
           </h2>
@@ -945,7 +947,7 @@ function Simulator() {
           <div className="sim-chart-panel">
             <div className="chart-head">
               <span>
-                REQUEST FLOW <small>· 100 JOBS</small>
+                REQUEST FLOW <small>· {PLAYGROUND_REQUESTS} JOBS</small>
               </span>
               <span className={running ? 'chart-active' : ''}>
                 <i /> {running ? 'PROCESSING' : 'IDLE'}
@@ -1059,7 +1061,7 @@ function Simulator() {
                   </>
                 ) : (
                   <>
-                    <Play size={15} fill="currentColor" /> Send 100 requests
+                    <Play size={15} fill="currentColor" /> Send {PLAYGROUND_REQUESTS} requests
                   </>
                 )}
               </button>
@@ -1073,9 +1075,10 @@ function Simulator() {
             </p>
             {simulation?.status === 'completed' && simulation.elapsedMs !== undefined && (
               <p className="simulation-result" role="status">
-                Measured: 100 requests in {(simulation.elapsedMs / 1000).toFixed(2)}s ·{' '}
-                {simulation.throughputPerSecond} req/s · p95 {simulation.latencyMs?.p95}ms ·{' '}
-                {simulation.failed} failed · {simulation.retried} retried.
+                Measured: {PLAYGROUND_REQUESTS} requests in{' '}
+                {(simulation.elapsedMs / 1000).toFixed(2)}s · {simulation.throughputPerSecond} req/s
+                · p95 {simulation.latencyMs?.p95}ms · {simulation.failed} failed ·{' '}
+                {simulation.retried} retried.
               </p>
             )}
             {simulationError && (
