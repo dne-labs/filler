@@ -73,7 +73,7 @@ export default function FlowDiagram() {
       />
       <span
         className="flow-packet packet-b"
-        style={{ '--travel': '480px' } as React.CSSProperties}
+        style={{ '--travel': '480px' } as CSSProperties}
       />
       <div className="flow-node node-in">
         <div className="node-icon">
