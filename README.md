@@ -44,7 +44,7 @@ Use returned `requestId` with `GET /v1/voice-requests/:id`; cancel with `DELETE 
 
 Each simulator run reports elapsed wall time, completed/failed jobs, total attempts, jobs retried, throughput, and p50/p95/max submit-to-completion latency. Its worker time and failures are simulated. For actual inference, the upload endpoint reports model output and real-time factor measured on your CPU. Results vary by machine and model; preserve emitted JSON or API responses when comparing configurations.
 
-The website's **Send 100 requests** button submits 100 generated jobs to the Express simulation endpoint. Those jobs run through a fresh `VoiceScheduler` instance using the selected number of fake CPU workers. The page polls live queue and worker state, then reports measured elapsed time, throughput, retries, failures, and p95 latency. It does not duplicate or transcribe the uploaded audio file.
+The website's **Send 1000 requests** button submits 1,000 generated jobs to the Express simulation endpoint. Those jobs run through a fresh `VoiceScheduler` instance using the selected number of fake CPU workers. The page polls live queue and worker state, then reports measured elapsed time, throughput, retries, failures, and p95 latency. It does not duplicate or transcribe the uploaded audio file. The command-line simulator remains configurable separately.
 
 ## Roadmap
 
@@ -90,7 +90,7 @@ Start local Redis and Kafka dependencies with `pnpm infra:up`, then use the envi
 
 ## Landing page
 
-The Next.js frontend lives in `apps/web`; the Express backend lives in `backend`. The site presents the scheduler flow, resilience controls, and an interactive 100-request workload playground. Framer Motion handles component transitions, GSAP/ScrollTrigger animates the request path, and Lenis provides smooth scrolling. Reduced-motion preferences are respected.
+The Next.js frontend lives in `apps/web`; the Express backend lives in `backend`. The site presents the scheduler flow, resilience controls, and an interactive 1,000-request workload playground. Framer Motion handles component transitions, GSAP/ScrollTrigger animates the request path, and Lenis provides smooth scrolling. Reduced-motion preferences are respected.
 
 ```bash
 pnpm web:dev      # http://localhost:3000

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { VoiceScheduler, type Job, type Priority } from '@filler/scheduler';
 import { CpuVoiceWorker } from '@filler/worker';
 
-const REQUEST_COUNT = 100;
+const REQUEST_COUNT = 1000;
 const SIMULATION_RETENTION_MS = 10 * 60_000;
 
 export type BurstSimulation = {
