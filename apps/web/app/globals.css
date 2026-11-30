@@ -1681,6 +1681,18 @@ button {
   margin-top: 16px;
   letter-spacing: 0;
 }
+.simulation-result,
+.simulation-error {
+  margin: 10px 0 0;
+  font-size: 9px;
+  line-height: 1.6;
+}
+.simulation-result {
+  color: #8bd6a0;
+}
+.simulation-error {
+  color: #dc7777;
+}
 .simulation-note svg {
   flex: 0 0 13px;
   color: #a7b0a5;

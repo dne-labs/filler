@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join } from 'node:path';
 import { VoiceScheduler, type Job, type Priority, type WorkerAdapter } from '@filler/scheduler';
 import { CpuVoiceWorker, WhisperVoiceWorker } from '@filler/worker';
+import { getBurstSimulation, startBurstSimulation } from './burst-simulation.js';
 import { RedisVoiceQueue } from './redis-queue.js';
 
 const app = express();
@@ -144,6 +145,23 @@ app.get('/health', async (_req, res) => {
     model: process.env.ASR_MODEL ?? 'base',
     ...scheduler.snapshot(),
   });
+});
+
+app.post('/v1/simulations', (req, res) => {
+  const workerCount = Number(req.body.workerCount ?? 1);
+  if (!Number.isInteger(workerCount) || workerCount < 1 || workerCount > 6) {
+    return res.status(400).json({ error: 'workerCount must be an integer from 1 to 6' });
+  }
+
+  const simulation = startBurstSimulation(workerCount);
+  return res.status(202).json(simulation);
+});
+
+app.get('/v1/simulations/:id', (req, res) => {
+  const simulation = getBurstSimulation(req.params.id);
+  return simulation
+    ? res.json(simulation)
+    : res.status(404).json({ error: 'simulation not found' });
 });
 
 app.post('/v1/voice-requests', uploadAudio, async (req, res) => {
