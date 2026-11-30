@@ -44,6 +44,8 @@ Use returned `requestId` with `GET /v1/voice-requests/:id`; cancel with `DELETE 
 
 Each simulator run reports elapsed wall time, completed/failed jobs, total attempts, jobs retried, throughput, and p50/p95/max submit-to-completion latency. Its worker time and failures are simulated. For actual inference, the upload endpoint reports model output and real-time factor measured on your CPU. Results vary by machine and model; preserve emitted JSON or API responses when comparing configurations.
 
+The website's **Send 100 requests** button submits 100 generated jobs to the Express simulation endpoint. Those jobs run through a fresh `VoiceScheduler` instance using the selected number of fake CPU workers. The page polls live queue and worker state, then reports measured elapsed time, throughput, retries, failures, and p95 latency. It does not duplicate or transcribe the uploaded audio file.
+
 ## Roadmap
 
 1. **Current:** local faster-whisper CPU transcription, in-memory priority scheduling, one inference worker, retries, cancellation, worker health, and a workload simulator.

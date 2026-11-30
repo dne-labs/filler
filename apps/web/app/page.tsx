@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion, type Variants } from 'framer-motion';
+import { AnimatePresence, motion, type Variants } from 'framer-motion';
 import {
   Activity,
   ArrowDown,
@@ -777,46 +777,137 @@ function ControlsSection() {
     </section>
   );
 }
+type BurstRun = {
+  id: string;
+  status: 'running' | 'completed';
+  requests: number;
+  workers: number;
+  queued: number;
+  running: number;
+  completed: number;
+  failed: number;
+  workerLoad: number;
+  busyWorkers: number;
+  elapsedMs?: number;
+  throughputPerSecond?: number;
+  retried: number;
+  latencyMs?: { p50: number; p95: number; max: number };
+};
+
 function Simulator() {
-  const [workerCount, setWorkerCount] = useState(1),
-    [running, setRunning] = useState(false),
-    [queued, setQueued] = useState(0),
-    [completed, setCompleted] = useState(0),
-    [load, setLoad] = useState(72),
-    timerRef = useRef<number[]>([]);
-  const prefersReduced = useReducedMotion();
-  const run = () => {
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
+  const [workerCount, setWorkerCount] = useState(1);
+  const [running, setRunning] = useState(false);
+  const [queued, setQueued] = useState(0);
+  const [completed, setCompleted] = useState(0);
+  const [failed, setFailed] = useState(0);
+  const [load, setLoad] = useState(0);
+  const [busyWorkers, setBusyWorkers] = useState(0);
+  const [simulation, setSimulation] = useState<BurstRun | null>(null);
+  const [simulationError, setSimulationError] = useState('');
+  const pollRef = useRef<number | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+
+  const applySnapshot = (snapshot: BurstRun) => {
+    setSimulation(snapshot);
+    setQueued(snapshot.queued);
+    setCompleted(snapshot.completed);
+    setFailed(snapshot.failed);
+    setLoad(snapshot.workerLoad);
+    setBusyWorkers(snapshot.busyWorkers);
+    if (snapshot.status === 'completed') {
+      setRunning(false);
+      if (pollRef.current !== null) window.clearInterval(pollRef.current);
+      pollRef.current = null;
+      activeIdRef.current = null;
+    }
+  };
+
+  const run = async () => {
     if (running) return;
     setRunning(true);
     setQueued(100);
     setCompleted(0);
-    setLoad(95);
-    timerRef.current.forEach(clearTimeout);
-    const steps = Array.from({ length: 10 }, (_, i) =>
-      window.setTimeout(
-        () => {
-          setCompleted((i + 1) * 10);
-          setQueued(90 - i * 10);
-          setLoad(Math.max(28, 94 - i * 6));
-          if (i === 9) {
+    setFailed(0);
+    setLoad(0);
+    setBusyWorkers(0);
+    setSimulation(null);
+    setSimulationError('');
+
+    try {
+      const response = await fetch(`${apiUrl}/v1/simulations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workerCount }),
+      });
+      const initial = (await response.json()) as BurstRun & { error?: string };
+      if (!response.ok) throw new Error(initial.error ?? 'The simulation could not start.');
+      activeIdRef.current = initial.id;
+      applySnapshot(initial);
+
+      let polling = false;
+      const poll = async () => {
+        if (polling || activeIdRef.current !== initial.id) return;
+        polling = true;
+        try {
+          const statusResponse = await fetch(`${apiUrl}/v1/simulations/${initial.id}`, {
+            cache: 'no-store',
+          });
+          const snapshot = (await statusResponse.json()) as BurstRun & { error?: string };
+          if (!statusResponse.ok)
+            throw new Error(snapshot.error ?? 'Could not read simulation progress.');
+          if (activeIdRef.current === initial.id) applySnapshot(snapshot);
+        } catch (error) {
+          if (activeIdRef.current === initial.id) {
+            setSimulationError(
+              error instanceof Error ? error.message : 'Could not read simulation progress.',
+            );
             setRunning(false);
-            setQueued(0);
-            setLoad(28);
+            activeIdRef.current = null;
+            if (pollRef.current !== null) window.clearInterval(pollRef.current);
+            pollRef.current = null;
           }
-        },
-        (i + 1) * (prefersReduced ? 80 : 260),
-      ),
-    );
-    timerRef.current = steps;
+        } finally {
+          polling = false;
+        }
+      };
+      if (initial.status === 'running') {
+        pollRef.current = window.setInterval(() => void poll(), 160);
+        void poll();
+      }
+    } catch (error) {
+      setSimulationError(
+        error instanceof TypeError
+          ? `Can't connect to the backend at ${apiUrl}. Start it with “pnpm backend:dev”.`
+          : error instanceof Error
+            ? error.message
+            : `Can't connect to the backend at ${apiUrl}. Start it with “pnpm backend:dev”.`,
+      );
+      setRunning(false);
+      setQueued(0);
+    }
   };
+
   const reset = () => {
-    timerRef.current.forEach(clearTimeout);
+    if (pollRef.current !== null) window.clearInterval(pollRef.current);
+    pollRef.current = null;
+    activeIdRef.current = null;
     setRunning(false);
     setQueued(0);
     setCompleted(0);
-    setLoad(28);
+    setFailed(0);
+    setLoad(0);
+    setBusyWorkers(0);
+    setSimulation(null);
+    setSimulationError('');
   };
-  useEffect(() => () => timerRef.current.forEach(clearTimeout), []);
+
+  useEffect(
+    () => () => {
+      if (pollRef.current !== null) window.clearInterval(pollRef.current);
+    },
+    [],
+  );
   return (
     <section className="sim-section section-pad" id="simulation">
       <div className="sim-heading">
@@ -933,6 +1024,7 @@ function Simulator() {
                 max="6"
                 value={workerCount}
                 onChange={(e) => setWorkerCount(Number(e.target.value))}
+                disabled={running}
                 aria-label="Worker capacity"
                 style={{ '--range': `${((workerCount - 1) / 5) * 100}%` } as React.CSSProperties}
               />
@@ -953,13 +1045,9 @@ function Simulator() {
                   initial={{ opacity: 0, scale: 0.8, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                 >
-                  <span
-                    className={
-                      running && i < Math.ceil(workerCount / 2) ? 'working-dot' : 'idle-dot'
-                    }
-                  />
+                  <span className={running && i < busyWorkers ? 'working-dot' : 'idle-dot'} />
                   <span>CPU worker {String(i + 1).padStart(2, '0')}</span>
-                  <b>{running && i < Math.ceil(workerCount / 2) ? 'BUSY' : 'READY'}</b>
+                  <b>{running && i < busyWorkers ? 'BUSY' : 'READY'}</b>
                 </motion.div>
               ))}
             </div>
@@ -980,9 +1068,21 @@ function Simulator() {
               </button>
             </div>
             <p className="simulation-note">
-              <CircleAlert size={13} /> Simulated service time and failure behavior. Not a real ASR
-              benchmark.
+              <CircleAlert size={13} /> Runs 100 generated jobs through the backend scheduler with
+              simulated CPU workers. Not real audio transcription or an ASR benchmark.
             </p>
+            {simulation?.status === 'completed' && simulation.elapsedMs !== undefined && (
+              <p className="simulation-result" role="status">
+                Measured: 100 requests in {(simulation.elapsedMs / 1000).toFixed(2)}s ·{' '}
+                {simulation.throughputPerSecond} req/s · p95 {simulation.latencyMs?.p95}ms ·{' '}
+                {simulation.failed} failed · {simulation.retried} retried.
+              </p>
+            )}
+            {simulationError && (
+              <p className="simulation-error" role="alert">
+                {simulationError}
+              </p>
+            )}
           </div>
         </div>
         <div className="sim-bottom">
